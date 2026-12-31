@@ -1,0 +1,29 @@
+# 公開リポジトリは60日間更新がないと定期実行(alert.yml)が自動で止まるため、
+# 月2回、アラートの動作状況を1行記録して更新を残す。通知は送らない。
+name: keepalive
+on:
+  schedule:
+    - cron: "17 3 1,15 * *" # 毎月1日と15日の12:17(日本時間)
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  actions: read
+concurrency: keepalive
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/alert.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].created_at // "なし"') || last="取得失敗"
+          echo "- $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M') 点検。アラートの最後の成功: $last (UTC)" >> keepalive-log.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add keepalive-log.md
+          git commit -m "点検の記録を追加"
+          git push
